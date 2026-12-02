@@ -1,0 +1,404 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_:-]+$');
+    }
+
+    function isValidServerTimestamp(ts) {
+      return ts is timestamp && ts <= request.time + duration.value(60, 's');
+    }
+
+    function isNumber(v) {
+      return v is int || v is float;
+    }
+
+    // Configured single store Owner Firebase Auth UID (synced with BuildConfig.OWNER_UID / Secrets).
+    // Empty string fails closed intentionally when unset.
+    function configuredOwnerUid() {
+      return 'U6lh3KnfeJMGe6asK2Sk3swAKi03';
+    }
+
+    function hasConfiguredOwnerUid() {
+      return configuredOwnerUid() is string && configuredOwnerUid().size() >= 16;
+    }
+
+    function isConfiguredOwner() {
+      return isSignedIn() && hasConfiguredOwnerUid() && request.auth.uid == configuredOwnerUid();
+    }
+
+    function isMainStore(storeId) {
+      return storeId == 'mamo-main';
+    }
+
+    function memberPath(storeId, uid) {
+      return /databases/$(database)/documents/stores/$(storeId)/members/$(uid);
+    }
+
+    function memberExists(storeId, uid) {
+      return exists(memberPath(storeId, uid));
+    }
+
+    function memberData(storeId, uid) {
+      return get(memberPath(storeId, uid)).data;
+    }
+
+    function isApprovedMember(storeId) {
+      return isMainStore(storeId) &&
+             isSignedIn() &&
+             memberExists(storeId, request.auth.uid) &&
+             memberData(storeId, request.auth.uid).status == 'approved' &&
+             memberData(storeId, request.auth.uid).role in ['owner', 'admin', 'staff', 'read_only'];
+    }
+
+    function isStoreOwner(storeId) {
+      return isMainStore(storeId) && isConfiguredOwner();
+    }
+
+    function isStoreAdmin(storeId) {
+      return isStoreOwner(storeId) ||
+             (isApprovedMember(storeId) && memberData(storeId, request.auth.uid).role == 'admin');
+    }
+
+    function isStoreStaffOrAbove(storeId) {
+      return isStoreOwner(storeId) ||
+             (isApprovedMember(storeId) && memberData(storeId, request.auth.uid).role in ['admin', 'staff']);
+    }
+
+    function canReadStore(storeId) {
+      return isStoreOwner(storeId) || isApprovedMember(storeId);
+    }
+
+    function isValidStoreMember(data, memberUid) {
+      return data.uid is string && data.uid == memberUid &&
+             data.email is string && data.email.size() <= 160 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+             data.role in ['owner', 'admin', 'staff', 'read_only'] &&
+             data.status in ['pending', 'approved', 'suspended', 'rejected'] &&
+             data.approvedBy is string && data.approvedBy.size() <= 128 &&
+             isValidServerTimestamp(data.createdAt) &&
+             (!('approvedAt' in data) || data.approvedAt == null || isValidServerTimestamp(data.approvedAt)) &&
+             isValidServerTimestamp(data.updatedAt);
+    }
+
+    function isValidStoreSettings(data, storeId) {
+      return data.storeId is string && data.storeId == storeId &&
+             data.ownerUid is string && data.ownerUid == configuredOwnerUid() &&
+             data.storeName is string && data.storeName.size() >= 1 && data.storeName.size() <= 120 &&
+             data.managerName is string && data.managerName.size() >= 1 && data.managerName.size() <= 120 &&
+             data.currencyCode is string && data.currencyCode.size() >= 1 && data.currencyCode.size() <= 12 &&
+             data.costingMethod in ['WEIGHTED_AVERAGE', 'LAST_COST'] &&
+             isValidServerTimestamp(data.createdAt) &&
+             isValidServerTimestamp(data.updatedAt);
+    }
+
+    function isValidSyncedProduct(data) {
+      return isValidId(data.syncId) &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 160 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 100 &&
+             (!('barcode' in data) || (data.barcode is string && data.barcode.size() <= 80)) &&
+             isNumber(data.averageCost) && data.averageCost >= 0 &&
+             isNumber(data.sellingPrice) && data.sellingPrice >= 0 &&
+             isNumber(data.quantity) &&
+             isNumber(data.minStockLevel) && data.minStockLevel >= 0 &&
+             data.isArchived is bool &&
+             (!('updatedByUid' in data) || (data.updatedByUid is string && data.updatedByUid.size() <= 128)) &&
+             isValidServerTimestamp(data.createdAt) &&
+             isValidServerTimestamp(data.updatedAt);
+    }
+
+    function isValidSyncedParty(data) {
+      return isValidId(data.syncId) &&
+             data.partyType in ['CUSTOMER', 'SUPPLIER'] &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 160 &&
+             (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
+             isNumber(data.totalAmount) && data.totalAmount >= 0 &&
+             isNumber(data.paidAmount) && data.paidAmount >= 0 &&
+             isNumber(data.balanceDue) &&
+             (!('updatedByUid' in data) || (data.updatedByUid is string && data.updatedByUid.size() <= 128)) &&
+             isValidServerTimestamp(data.createdAt) &&
+             isValidServerTimestamp(data.updatedAt);
+    }
+
+    function isValidSyncedInvoice(data) {
+      return isValidId(data.syncId) &&
+             data.invoiceNumber is string && data.invoiceNumber.size() >= 1 && data.invoiceNumber.size() <= 60 &&
+             data.invoiceType in ['SALE', 'PURCHASE'] &&
+             (!('partySyncId' in data) || (data.partySyncId is string && data.partySyncId.size() <= 128)) &&
+             data.partyName is string && data.partyName.size() >= 1 && data.partyName.size() <= 160 &&
+             data.status in ['POSTED', 'CANCELLED'] &&
+             data.paymentMethod in ['CASH', 'CREDIT', 'PARTIAL'] &&
+             isNumber(data.subtotal) && data.subtotal >= 0 &&
+             isNumber(data.discountAmount) && data.discountAmount >= 0 &&
+             isNumber(data.netTotal) && data.netTotal >= 0 &&
+             isNumber(data.paidAmount) && data.paidAmount >= 0 &&
+             isNumber(data.remainingAmount) && data.remainingAmount >= 0 &&
+             isNumber(data.totalCost) && data.totalCost >= 0 &&
+             data.staffName is string && data.staffName.size() >= 1 && data.staffName.size() <= 120 &&
+             data.invoiceDateMs is int && data.invoiceDateMs > 0 &&
+             (!('items' in data) || (data.items is list && data.items.size() <= 150 && (data.items.size() == 0 || data.items[0] is map))) &&
+             (!('updatedByUid' in data) || (data.updatedByUid is string && data.updatedByUid.size() <= 128)) &&
+             isValidServerTimestamp(data.createdAt) &&
+             isValidServerTimestamp(data.updatedAt);
+    }
+
+    function isValidSyncedLedgerEntry(data) {
+      return isValidId(data.syncId) &&
+             data.entryKind in ['CASH_TX', 'EXPENSE', 'DEBT_PAYMENT', 'STOCK_MOVEMENT', 'STAFF_USER', 'AUDIT_LOG', 'ADMIN_ACTION'] &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 240 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 100 &&
+             isNumber(data.amount) &&
+             isNumber(data.quantityDelta) &&
+             (!('referenceId' in data) || (data.referenceId is string && data.referenceId.size() <= 128)) &&
+             data.staffName is string && data.staffName.size() >= 1 && data.staffName.size() <= 120 &&
+             data.occurredAtMs is int && data.occurredAtMs > 0 &&
+             (!('updatedByUid' in data) || (data.updatedByUid is string && data.updatedByUid.size() <= 128)) &&
+             isValidServerTimestamp(data.createdAt) &&
+             isValidServerTimestamp(data.updatedAt);
+    }
+
+    // Unified central store: stores/mamo-main
+    match /stores/{storeId} {
+      allow get: if canReadStore(storeId);
+      allow list, create, update, delete: if false;
+
+      // Memberships & RBAC
+      match /members/{memberUid} {
+        // PII isolation: user can read only their own membership doc, or Owner reads all
+        allow get: if isMainStore(storeId) && isValidId(memberUid) &&
+                      ((isSignedIn() && request.auth.uid == memberUid) || isStoreOwner(storeId));
+        allow list: if isStoreOwner(storeId);
+
+        allow create: if isMainStore(storeId) &&
+                         isSignedIn() &&
+                         isValidId(memberUid) &&
+                         incoming().uid == memberUid &&
+                         incoming().keys().hasAll(['uid', 'email', 'displayName', 'role', 'status', 'approvedBy', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['uid', 'email', 'displayName', 'role', 'status', 'approvedBy', 'createdAt', 'approvedAt', 'updatedAt']) &&
+                         isValidStoreMember(incoming(), memberUid) &&
+                         (
+                           // Non-owner self-registration: ALWAYS pending staff, never approved or admin/owner
+                           (request.auth.uid == memberUid &&
+                            incoming().role == 'staff' &&
+                            incoming().status == 'pending' &&
+                            incoming().approvedBy == '' &&
+                            !('approvedAt' in incoming())) ||
+                           // Configured Owner bootstrapping their sole owner record
+                           (isConfiguredOwner() &&
+                            memberUid == configuredOwnerUid() &&
+                            incoming().role == 'owner' &&
+                            incoming().status == 'approved') ||
+                           // Configured Owner creating another member (cannot create another owner)
+                           (isStoreOwner(storeId) &&
+                            memberUid != configuredOwnerUid() &&
+                            incoming().role in ['admin', 'staff', 'read_only'] &&
+                            incoming().status in ['pending', 'approved', 'suspended', 'rejected'])
+                         );
+
+        allow update: if isMainStore(storeId) &&
+                         isSignedIn() &&
+                         isValidId(memberUid) &&
+                         incoming().uid == existing().uid &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().keys().hasOnly(['uid', 'email', 'displayName', 'role', 'status', 'approvedBy', 'createdAt', 'approvedAt', 'updatedAt']) &&
+                         isValidStoreMember(incoming(), memberUid) &&
+                         (
+                           // Sole Owner manages approvals and roles (cannot demote self or promote another owner)
+                           (isStoreOwner(storeId) &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'status', 'approvedBy', 'approvedAt', 'updatedAt']) &&
+                            (memberUid == configuredOwnerUid()
+                              ? (incoming().role == 'owner' && incoming().status == 'approved')
+                              : (incoming().role in ['admin', 'staff', 'read_only']))) ||
+                           // Member can only refresh their own displayName/updatedAt, never role/status/uid/approvedBy
+                           (request.auth.uid == memberUid &&
+                            incoming().role == existing().role &&
+                            incoming().status == existing().status &&
+                            incoming().approvedBy == existing().approvedBy &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']))
+                         );
+
+        allow delete: if isStoreOwner(storeId) &&
+                         isValidId(memberUid) &&
+                         memberUid != configuredOwnerUid();
+      }
+
+      // Store Settings (Owner writes only; approved members can read store header)
+      match /settings/{settingId} {
+        allow get: if canReadStore(storeId) && isValidId(settingId);
+        allow list: if canReadStore(storeId);
+
+        allow create: if isStoreOwner(storeId) &&
+                         isValidId(settingId) &&
+                         incoming().keys().hasAll(['storeId', 'ownerUid', 'storeName', 'managerName', 'currencyCode', 'costingMethod', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['storeId', 'ownerUid', 'storeName', 'managerName', 'currencyCode', 'costingMethod', 'createdAt', 'updatedAt']) &&
+                         isValidStoreSettings(incoming(), storeId);
+
+        allow update: if isStoreOwner(storeId) &&
+                         isValidId(settingId) &&
+                         incoming().storeId == existing().storeId &&
+                         incoming().ownerUid == existing().ownerUid &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().keys().hasOnly(['storeId', 'ownerUid', 'storeName', 'managerName', 'currencyCode', 'costingMethod', 'createdAt', 'updatedAt']) &&
+                         isValidStoreSettings(incoming(), storeId) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['storeName', 'managerName', 'currencyCode', 'costingMethod', 'updatedAt']);
+
+        allow delete: if false;
+      }
+
+      // Shared Products
+      match /products/{productId} {
+        allow get: if canReadStore(storeId) && isValidId(productId);
+        allow list: if canReadStore(storeId);
+
+        allow create: if isStoreStaffOrAbove(storeId) &&
+                         isValidId(productId) &&
+                         incoming().syncId == productId &&
+                         incoming().keys().hasAll(['syncId', 'name', 'category', 'averageCost', 'sellingPrice', 'quantity', 'minStockLevel', 'isArchived', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['syncId', 'name', 'category', 'barcode', 'averageCost', 'sellingPrice', 'quantity', 'minStockLevel', 'isArchived', 'updatedByUid', 'createdAt', 'updatedAt']) &&
+                         isValidSyncedProduct(incoming());
+
+        allow update: if isValidId(productId) &&
+                         incoming().syncId == existing().syncId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().keys().hasOnly(['syncId', 'name', 'category', 'barcode', 'averageCost', 'sellingPrice', 'quantity', 'minStockLevel', 'isArchived', 'updatedByUid', 'createdAt', 'updatedAt']) &&
+                         isValidSyncedProduct(incoming()) &&
+                         (
+                           (isStoreAdmin(storeId) &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'barcode', 'averageCost', 'sellingPrice', 'quantity', 'minStockLevel', 'isArchived', 'updatedByUid', 'updatedAt'])) ||
+                           (isStoreStaffOrAbove(storeId) &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['quantity', 'updatedByUid', 'updatedAt']))
+                         );
+
+        allow delete: if isStoreOwner(storeId) && isValidId(productId);
+      }
+
+      // Shared Parties (Customers & Suppliers)
+      match /parties/{partyId} {
+        allow get: if canReadStore(storeId) && isValidId(partyId);
+        allow list: if canReadStore(storeId);
+
+        allow create: if isStoreStaffOrAbove(storeId) &&
+                         isValidId(partyId) &&
+                         incoming().syncId == partyId &&
+                         incoming().keys().hasAll(['syncId', 'partyType', 'name', 'totalAmount', 'paidAmount', 'balanceDue', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['syncId', 'partyType', 'name', 'phone', 'totalAmount', 'paidAmount', 'balanceDue', 'updatedByUid', 'createdAt', 'updatedAt']) &&
+                         isValidSyncedParty(incoming());
+
+        allow update: if isStoreStaffOrAbove(storeId) &&
+                         isValidId(partyId) &&
+                         incoming().syncId == existing().syncId &&
+                         incoming().partyType == existing().partyType &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().keys().hasOnly(['syncId', 'partyType', 'name', 'phone', 'totalAmount', 'paidAmount', 'balanceDue', 'updatedByUid', 'createdAt', 'updatedAt']) &&
+                         isValidSyncedParty(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'totalAmount', 'paidAmount', 'balanceDue', 'updatedByUid', 'updatedAt']);
+
+        allow delete: if isStoreOwner(storeId) && isValidId(partyId);
+      }
+
+      // Shared Invoices (Sales & Purchases)
+      match /invoices/{invoiceId} {
+        allow get: if canReadStore(storeId) && isValidId(invoiceId);
+        allow list: if canReadStore(storeId);
+
+        allow create: if isStoreStaffOrAbove(storeId) &&
+                         isValidId(invoiceId) &&
+                         incoming().syncId == invoiceId &&
+                         incoming().keys().hasAll(['syncId', 'invoiceNumber', 'invoiceType', 'partyName', 'status', 'paymentMethod', 'subtotal', 'discountAmount', 'netTotal', 'paidAmount', 'remainingAmount', 'totalCost', 'staffName', 'invoiceDateMs', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['syncId', 'invoiceNumber', 'invoiceType', 'partySyncId', 'partyName', 'status', 'paymentMethod', 'subtotal', 'discountAmount', 'netTotal', 'paidAmount', 'remainingAmount', 'totalCost', 'staffName', 'invoiceDateMs', 'items', 'updatedByUid', 'createdAt', 'updatedAt']) &&
+                         isValidSyncedInvoice(incoming());
+
+        allow update: if isValidId(invoiceId) &&
+                         existing().status == 'POSTED' &&
+                         incoming().syncId == existing().syncId &&
+                         incoming().invoiceNumber == existing().invoiceNumber &&
+                         incoming().invoiceType == existing().invoiceType &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().keys().hasOnly(['syncId', 'invoiceNumber', 'invoiceType', 'partySyncId', 'partyName', 'status', 'paymentMethod', 'subtotal', 'discountAmount', 'netTotal', 'paidAmount', 'remainingAmount', 'totalCost', 'staffName', 'invoiceDateMs', 'items', 'updatedByUid', 'createdAt', 'updatedAt']) &&
+                         isValidSyncedInvoice(incoming()) &&
+                         (
+                           (isStoreAdmin(storeId) &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['partySyncId', 'partyName', 'status', 'paymentMethod', 'subtotal', 'discountAmount', 'netTotal', 'paidAmount', 'remainingAmount', 'totalCost', 'staffName', 'invoiceDateMs', 'items', 'updatedByUid', 'updatedAt'])) ||
+                           (isStoreStaffOrAbove(storeId) &&
+                            incoming().status == 'POSTED' &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['paidAmount', 'remainingAmount', 'updatedByUid', 'updatedAt']))
+                         );
+
+        allow delete: if isStoreOwner(storeId) && isValidId(invoiceId);
+      }
+
+      // Shared Ledger Entries
+      match /ledger_entries/{entryId} {
+        allow get: if canReadStore(storeId) && isValidId(entryId);
+        allow list: if canReadStore(storeId);
+
+        allow create: if isStoreStaffOrAbove(storeId) &&
+                         isValidId(entryId) &&
+                         incoming().syncId == entryId &&
+                         incoming().keys().hasAll(['syncId', 'entryKind', 'title', 'category', 'amount', 'quantityDelta', 'staffName', 'occurredAtMs', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['syncId', 'entryKind', 'title', 'category', 'amount', 'quantityDelta', 'referenceId', 'staffName', 'occurredAtMs', 'updatedByUid', 'createdAt', 'updatedAt']) &&
+                         isValidSyncedLedgerEntry(incoming()) &&
+                         (incoming().entryKind != 'ADMIN_ACTION' || isStoreOwner(storeId));
+
+        allow update: if isStoreAdmin(storeId) &&
+                         isValidId(entryId) &&
+                         existing().entryKind in ['STAFF_USER', 'EXPENSE'] &&
+                         incoming().entryKind == existing().entryKind &&
+                         incoming().syncId == existing().syncId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().keys().hasOnly(['syncId', 'entryKind', 'title', 'category', 'amount', 'quantityDelta', 'referenceId', 'staffName', 'occurredAtMs', 'updatedByUid', 'createdAt', 'updatedAt']) &&
+                         isValidSyncedLedgerEntry(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'amount', 'staffName', 'occurredAtMs', 'updatedByUid', 'updatedAt']);
+
+        allow delete: if isStoreOwner(storeId) && isValidId(entryId);
+      }
+    }
+
+    // Legacy user-scoped data: READ-ONLY for non-destructive Owner migration inspection; writes strictly denied
+    match /users/{userId} {
+      allow get: if isSignedIn() && request.auth.uid == userId && isValidId(userId);
+      allow list, create, update, delete: if false;
+
+      match /products/{docId} {
+        allow get: if isSignedIn() && request.auth.uid == userId && isValidId(docId);
+        allow list: if isSignedIn() && request.auth.uid == userId;
+        allow write: if false;
+      }
+
+      match /parties/{docId} {
+        allow get: if isSignedIn() && request.auth.uid == userId && isValidId(docId);
+        allow list: if isSignedIn() && request.auth.uid == userId;
+        allow write: if false;
+      }
+
+      match /invoices/{docId} {
+        allow get: if isSignedIn() && request.auth.uid == userId && isValidId(docId);
+        allow list: if isSignedIn() && request.auth.uid == userId;
+        allow write: if false;
+      }
+
+      match /ledger_entries/{docId} {
+        allow get: if isSignedIn() && request.auth.uid == userId && isValidId(docId);
+        allow list: if isSignedIn() && request.auth.uid == userId;
+        allow write: if false;
+      }
+    }
+  }
+}

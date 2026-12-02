@@ -1,0 +1,380 @@
+{
+  "entities": {
+    "StoreMember": {
+      "title": "StoreMember",
+      "description": "Membership and RBAC document for a Firebase-authenticated user in stores/mamo-main.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the member."
+        },
+        "email": {
+          "type": "string",
+          "description": "Verified Google email address."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Member display name."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["owner", "admin", "staff", "read_only"],
+          "description": "Server-enforced store RBAC role."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "suspended", "rejected"],
+          "description": "Membership approval status."
+        },
+        "approvedBy": {
+          "type": "string",
+          "description": "UID or name of the Owner who approved/updated the membership."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when membership request was created."
+        },
+        "approvedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional server timestamp when approved by Owner."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest membership update."
+        }
+      },
+      "required": ["uid", "email", "displayName", "role", "status", "approvedBy", "createdAt", "updatedAt"]
+    },
+    "StoreSettings": {
+      "title": "StoreSettings",
+      "description": "Centralized settings and owner reference for stores/mamo-main.",
+      "type": "object",
+      "properties": {
+        "storeId": {
+          "type": "string",
+          "enum": ["mamo-main"],
+          "description": "Fixed store identifier."
+        },
+        "ownerUid": {
+          "type": "string",
+          "description": "Configured Firebase UID of the sole store Owner."
+        },
+        "storeName": {
+          "type": "string",
+          "description": "Display name of the hardware store."
+        },
+        "managerName": {
+          "type": "string",
+          "description": "Store manager full name."
+        },
+        "currencyCode": {
+          "type": "string",
+          "description": "Active currency code such as SYP."
+        },
+        "costingMethod": {
+          "type": "string",
+          "enum": ["WEIGHTED_AVERAGE", "LAST_COST"],
+          "description": "COGS costing valuation method."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated."
+        }
+      },
+      "required": ["storeId", "ownerUid", "storeName", "managerName", "currencyCode", "costingMethod", "createdAt", "updatedAt"]
+    },
+    "SyncedProduct": {
+      "title": "SyncedProduct",
+      "description": "Shared hardware store inventory item synced with deterministic syncId.",
+      "type": "object",
+      "properties": {
+        "syncId": {
+          "type": "string",
+          "description": "Deterministic UUID sync identifier."
+        },
+        "name": {
+          "type": "string",
+          "description": "Product name."
+        },
+        "category": {
+          "type": "string",
+          "description": "Hardware category."
+        },
+        "barcode": {
+          "type": "string",
+          "description": "Optional barcode or SKU."
+        },
+        "averageCost": {
+          "type": "number",
+          "description": "Weighted average unit cost."
+        },
+        "sellingPrice": {
+          "type": "number",
+          "description": "Unit selling price."
+        },
+        "quantity": {
+          "type": "number",
+          "description": "Current stock quantity."
+        },
+        "minStockLevel": {
+          "type": "number",
+          "description": "Low-stock alert threshold."
+        },
+        "isArchived": {
+          "type": "boolean",
+          "description": "Soft archive flag."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "description": "Firebase UID of member who created or updated this record."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp."
+        }
+      },
+      "required": ["syncId", "name", "category", "averageCost", "sellingPrice", "quantity", "minStockLevel", "isArchived", "createdAt", "updatedAt"]
+    },
+    "SyncedParty": {
+      "title": "SyncedParty",
+      "description": "Shared customer or supplier account synced with deterministic syncId.",
+      "type": "object",
+      "properties": {
+        "syncId": {
+          "type": "string",
+          "description": "Deterministic UUID sync identifier."
+        },
+        "partyType": {
+          "type": "string",
+          "enum": ["CUSTOMER", "SUPPLIER"],
+          "description": "Whether the party is a customer or supplier."
+        },
+        "name": {
+          "type": "string",
+          "description": "Party full name."
+        },
+        "phone": {
+          "type": "string",
+          "description": "Optional phone number."
+        },
+        "totalAmount": {
+          "type": "number",
+          "description": "Total cumulative invoices amount."
+        },
+        "paidAmount": {
+          "type": "number",
+          "description": "Total cumulative paid amount."
+        },
+        "balanceDue": {
+          "type": "number",
+          "description": "Outstanding balance."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "description": "Firebase UID of member who last updated this party."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp."
+        }
+      },
+      "required": ["syncId", "partyType", "name", "totalAmount", "paidAmount", "balanceDue", "createdAt", "updatedAt"]
+    },
+    "SyncedInvoice": {
+      "title": "SyncedInvoice",
+      "description": "Shared sales or purchase invoice synced idempotently by syncId.",
+      "type": "object",
+      "properties": {
+        "syncId": {
+          "type": "string",
+          "description": "Deterministic UUID sync identifier."
+        },
+        "invoiceNumber": {
+          "type": "string",
+          "description": "Sequential invoice number."
+        },
+        "invoiceType": {
+          "type": "string",
+          "enum": ["SALE", "PURCHASE"],
+          "description": "Invoice type."
+        },
+        "partySyncId": {
+          "type": "string",
+          "description": "Optional linked party syncId."
+        },
+        "partyName": {
+          "type": "string",
+          "description": "Customer or supplier display name."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["POSTED", "CANCELLED"],
+          "description": "Invoice posting status."
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["CASH", "CREDIT", "PARTIAL"],
+          "description": "Payment mode."
+        },
+        "subtotal": {
+          "type": "number",
+          "description": "Subtotal before invoice discount."
+        },
+        "discountAmount": {
+          "type": "number",
+          "description": "Total discount amount."
+        },
+        "netTotal": {
+          "type": "number",
+          "description": "Final invoice total."
+        },
+        "paidAmount": {
+          "type": "number",
+          "description": "Amount paid at posting."
+        },
+        "remainingAmount": {
+          "type": "number",
+          "description": "Remaining credit balance."
+        },
+        "totalCost": {
+          "type": "number",
+          "description": "COGS or purchase cost total."
+        },
+        "staffName": {
+          "type": "string",
+          "description": "Staff user who created or updated the invoice."
+        },
+        "invoiceDateMs": {
+          "type": "integer",
+          "description": "Invoice epoch timestamp in ms."
+        },
+        "items": {
+          "type": "array",
+          "description": "Bounded native list of invoice line item maps for cross-device sync."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "description": "Firebase UID of member who created or updated this invoice."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp."
+        }
+      },
+      "required": ["syncId", "invoiceNumber", "invoiceType", "partyName", "status", "paymentMethod", "subtotal", "discountAmount", "netTotal", "paidAmount", "remainingAmount", "totalCost", "staffName", "invoiceDateMs", "createdAt", "updatedAt"]
+    },
+    "SyncedLedgerEntry": {
+      "title": "SyncedLedgerEntry",
+      "description": "Shared ledger record for cash transactions, expenses, debt payments, stock movements, staff profiles, audit logs, and admin actions.",
+      "type": "object",
+      "properties": {
+        "syncId": {
+          "type": "string",
+          "description": "Deterministic UUID sync identifier."
+        },
+        "entryKind": {
+          "type": "string",
+          "enum": ["CASH_TX", "EXPENSE", "DEBT_PAYMENT", "STOCK_MOVEMENT", "STAFF_USER", "AUDIT_LOG", "ADMIN_ACTION"],
+          "description": "Ledger entry category."
+        },
+        "title": {
+          "type": "string",
+          "description": "Human-readable title or summary."
+        },
+        "category": {
+          "type": "string",
+          "description": "Subcategory or role."
+        },
+        "amount": {
+          "type": "number",
+          "description": "Monetary amount or signed cash delta."
+        },
+        "quantityDelta": {
+          "type": "number",
+          "description": "Stock quantity delta if applicable."
+        },
+        "referenceId": {
+          "type": "string",
+          "description": "Linked invoice, product, member UID, or party syncId."
+        },
+        "staffName": {
+          "type": "string",
+          "description": "Acting staff member or Owner name."
+        },
+        "occurredAtMs": {
+          "type": "integer",
+          "description": "Event epoch timestamp in ms."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "description": "Firebase UID of member who recorded this entry."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp."
+        }
+      },
+      "required": ["syncId", "entryKind", "title", "category", "amount", "quantityDelta", "staffName", "occurredAtMs", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/stores/{storeId}/members/{memberUid}": {
+      "schema": { "$ref": "#/entities/StoreMember" },
+      "description": "Role-based store membership documents for mamo-main."
+    },
+    "/stores/{storeId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/StoreSettings" },
+      "description": "Store settings and owner UID metadata for mamo-main."
+    },
+    "/stores/{storeId}/products/{productId}": {
+      "schema": { "$ref": "#/entities/SyncedProduct" },
+      "description": "Shared inventory products for approved members of mamo-main."
+    },
+    "/stores/{storeId}/parties/{partyId}": {
+      "schema": { "$ref": "#/entities/SyncedParty" },
+      "description": "Shared customers and suppliers for approved members of mamo-main."
+    },
+    "/stores/{storeId}/invoices/{invoiceId}": {
+      "schema": { "$ref": "#/entities/SyncedInvoice" },
+      "description": "Shared sales and purchase invoices for approved members of mamo-main."
+    },
+    "/stores/{storeId}/ledger_entries/{entryId}": {
+      "schema": { "$ref": "#/entities/SyncedLedgerEntry" },
+      "description": "Shared financial, stock, staff, audit, and admin action ledger entries for mamo-main."
+    }
+  }
+}
